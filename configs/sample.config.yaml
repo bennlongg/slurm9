@@ -1,0 +1,23 @@
+current: default
+clusters:
+  - name: default
+    mode: ssh
+    ssh:
+      host: login.example.edu
+      user: "$USER"
+      port: 22
+      keyPath: "~/.ssh/id_rsa"
+      commandPaths:
+        squeue: squeue
+        sinfo: sinfo
+        scontrol: scontrol
+        scancel: scancel
+        sbatch: sbatch
+        sdiag: sdiag
+    dataParserVersion: "v0.0.41"
+    defaults:
+      jobFilterUser: "$USER"
+      refresh:
+        jobs: 2s
+        nodes: 10s
+        diag: 30s
