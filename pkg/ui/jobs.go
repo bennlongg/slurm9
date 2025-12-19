@@ -20,7 +20,7 @@ type jobsModel struct {
 	runner  *sshrunner.Runner
 	ctx     context.Context
 
-	table table.Model
+	table  table.Model
 	err    error
 	status string
 }

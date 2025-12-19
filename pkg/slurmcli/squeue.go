@@ -11,17 +11,17 @@ import (
 )
 
 type Job struct {
-	ID       string
-	Name     string
-	User     string
-	State    string
+	ID        string
+	Name      string
+	User      string
+	State     string
 	Partition string
-	TimeUsed string
-	TimeLeft string
-	Nodes    int
-	Reason   string
-	StdOut   string
-	StdErr   string
+	TimeUsed  string
+	TimeLeft  string
+	Nodes     int
+	Reason    string
+	StdOut    string
+	StdErr    string
 }
 
 type JobsResult struct {
@@ -55,13 +55,19 @@ func parseSqueueJSON(s string) (JobsResult, error) {
 	if arr, ok := root["jobs"].([]any); ok {
 		for _, it := range arr {
 			m, _ := it.(map[string]any)
-			if m == nil { continue }
+			if m == nil {
+				continue
+			}
 			j := Job{}
 			j.ID = str(m, "job_id")
-			if j.ID == "" { j.ID = str(m, "jobid") }
+			if j.ID == "" {
+				j.ID = str(m, "jobid")
+			}
 			j.Name = str(m, "name")
 			j.User = str(m, "user_name")
-			if j.User == "" { j.User = str(m, "user") }
+			if j.User == "" {
+				j.User = str(m, "user")
+			}
 			j.State = firstNonEmpty(str(m, "state"), str(m, "job_state"))
 			j.Partition = firstNonEmpty(str(m, "partition"), str(m, "partition_name"))
 			j.TimeUsed = normDur(firstNonEmpty(str(m, "time_used"), str(m, "elapsed")))
@@ -78,12 +84,14 @@ func parseSqueueJSON(s string) (JobsResult, error) {
 
 func str(m map[string]any, k string) string {
 	v, ok := m[k]
-	if !ok || v == nil { return "" }
+	if !ok || v == nil {
+		return ""
+	}
 	switch t := v.(type) {
 	case string:
 		return t
 	case float64:
-		return strings.TrimSuffix(strings.TrimSuffix(time.Unix(int64(t),0).Format(time.RFC3339),"Z"),"T00:00:00")
+		return strings.TrimSuffix(strings.TrimSuffix(time.Unix(int64(t), 0).Format(time.RFC3339), "Z"), "T00:00:00")
 	default:
 		b, _ := json.Marshal(v)
 		return string(b)
@@ -91,13 +99,17 @@ func str(m map[string]any, k string) string {
 }
 
 func firstNonEmpty(a, b string) string {
-	if a != "" { return a }
+	if a != "" {
+		return a
+	}
 	return b
 }
 
 func intval(m map[string]any, k string) int {
 	v, ok := m[k]
-	if !ok || v == nil { return 0 }
+	if !ok || v == nil {
+		return 0
+	}
 	switch t := v.(type) {
 	case float64:
 		return int(t)
@@ -106,7 +118,9 @@ func intval(m map[string]any, k string) int {
 		var n int
 		for i := 0; i < len(t); i++ {
 			ch := t[i]
-			if ch < '0' || ch > '9' { break }
+			if ch < '0' || ch > '9' {
+				break
+			}
 			n = n*10 + int(ch-'0')
 		}
 		return n
@@ -121,7 +135,9 @@ func JobDetail(ctx context.Context, cl config.Cluster, r *sshrunner.Runner, jobI
 	cmd := cl.SSH.CommandPaths.Scontrol
 	args := []string{"show", "job", jobID}
 	out, _, err := r.Run(ctx, cmd, args...)
-	if err != nil { return Job{ID: jobID}, err }
+	if err != nil {
+		return Job{ID: jobID}, err
+	}
 	j := Job{ID: jobID}
 	// crude parse: look for StdOut= and StdErr=
 	for _, line := range strings.Split(out, "\n") {

@@ -54,7 +54,9 @@ func New(cl config.Cluster) (*Runner, error) {
 	}
 	if len(auth) == 0 {
 		// last resort: try none; expect host to allow agent/SSO
-		auth = append(auth, ssh.KeyboardInteractive(func(user, instruction string, questions []string, echos []bool) (answers []string, err error) { return nil, nil }))
+		auth = append(auth, ssh.KeyboardInteractive(func(user, instruction string, questions []string, echos []bool) (answers []string, err error) {
+			return nil, nil
+		}))
 	}
 	conf := &ssh.ClientConfig{
 		User:            user,
@@ -115,22 +117,41 @@ func (r *Runner) Stream(ctx context.Context, cmd string, args ...string) (io.Rea
 	if r.local {
 		c := exec.CommandContext(ctx, cmd, args...)
 		stdout, err := c.StdoutPipe()
-		if err != nil { return nil, nil, nil, err }
+		if err != nil {
+			return nil, nil, nil, err
+		}
 		stderr, err := c.StderrPipe()
-		if err != nil { return nil, nil, nil, err }
-		if err := c.Start(); err != nil { return nil, nil, nil, err }
+		if err != nil {
+			return nil, nil, nil, err
+		}
+		if err := c.Start(); err != nil {
+			return nil, nil, nil, err
+		}
 		stop := func() error { return c.Process.Kill() }
 		return stdout, stderr, stop, nil
 	}
 	sess, err := r.sshc.NewSession()
-	if err != nil { return nil, nil, nil, err }
+	if err != nil {
+		return nil, nil, nil, err
+	}
 	stdout, err := sess.StdoutPipe()
-	if err != nil { _ = sess.Close(); return nil, nil, nil, err }
+	if err != nil {
+		_ = sess.Close()
+		return nil, nil, nil, err
+	}
 	stderr, err := sess.StderrPipe()
-	if err != nil { _ = sess.Close(); return nil, nil, nil, err }
+	if err != nil {
+		_ = sess.Close()
+		return nil, nil, nil, err
+	}
 	command := cmd
-	if len(args) > 0 { command = command + " " + shellJoin(args) }
-	if err := sess.Start(command); err != nil { _ = sess.Close(); return nil, nil, nil, err }
+	if len(args) > 0 {
+		command = command + " " + shellJoin(args)
+	}
+	if err := sess.Start(command); err != nil {
+		_ = sess.Close()
+		return nil, nil, nil, err
+	}
 	stop := func() error {
 		_ = sess.Signal(ssh.SIGKILL)
 		return sess.Close()
@@ -141,20 +162,30 @@ func (r *Runner) Stream(ctx context.Context, cmd string, args ...string) (io.Rea
 func shellJoin(args []string) string {
 	var b bytes.Buffer
 	for i, a := range args {
-		if i > 0 { b.WriteByte(' ') }
+		if i > 0 {
+			b.WriteByte(' ')
+		}
 		if needsQuote(a) {
 			b.WriteByte('\'')
 			for j := 0; j < len(a); j++ {
-				if a[j] == '\'' { b.WriteString("'\\''") } else { b.WriteByte(a[j]) }
+				if a[j] == '\'' {
+					b.WriteString("'\\''")
+				} else {
+					b.WriteByte(a[j])
+				}
 			}
 			b.WriteByte('\'')
-		} else { b.WriteString(a) }
+		} else {
+			b.WriteString(a)
+		}
 	}
 	return b.String()
 }
 
 func needsQuote(s string) bool {
-	if s == "" { return true }
+	if s == "" {
+		return true
+	}
 	for i := 0; i < len(s); i++ {
 		switch s[i] {
 		case ' ', '\t', '\n', '\'', '"', ';', '|', '&', '>', '<', '(', ')':

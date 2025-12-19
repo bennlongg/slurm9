@@ -9,10 +9,10 @@ import (
 )
 
 type SSHConfig struct {
-	Host       string `yaml:"host"`
-	User       string `yaml:"user"`
-	Port       int    `yaml:"port"`
-	KeyPath    string `yaml:"keyPath"`
+	Host         string `yaml:"host"`
+	User         string `yaml:"user"`
+	Port         int    `yaml:"port"`
+	KeyPath      string `yaml:"keyPath"`
 	CommandPaths struct {
 		Squeue   string `yaml:"squeue"`
 		Sinfo    string `yaml:"sinfo"`
@@ -30,7 +30,7 @@ type Cluster struct {
 	DataParserVersion string    `yaml:"dataParserVersion"`
 	Defaults          struct {
 		JobFilterUser string `yaml:"jobFilterUser"`
-		Refresh struct {
+		Refresh       struct {
 			Jobs  string `yaml:"jobs"`
 			Nodes string `yaml:"nodes"`
 			Diag  string `yaml:"diag"`
