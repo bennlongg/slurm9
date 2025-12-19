@@ -61,6 +61,44 @@ Keys:
 - Job logs:
   - The UI will read StdOut/StdErr paths from job details (next iteration will expose a log-tail pane using `tail -F`).
 
+## Local Dev Cluster (Docker) and Test Jobs
+
+You can spin up a local SLURM-in-Docker cluster and populate it with sample jobs:
+
+1) Start the cluster and authorize your SSH key on the login node.
+```
+_dev/bin/slurm-up.sh
+```
+
+2) Write a CLI config for the Docker cluster (uses SSH to localhost:2222 as root, with job filter set to root):
+```
+_dev/bin/slurm-configure-cli.sh
+```
+
+3) Build and run the TUI:
+```
+go build ./cmd/slurm-tui && ./slurm-tui
+```
+
+4) In another terminal, submit several representative jobs (sleep, array, pending bigmem, failing, dependency):
+```
+bash _dev/bin/slurm-submit-test-jobs.sh
+```
+The script prints the submitted JobIDs and you can watch them in the TUI. You can also inspect via:
+```
+docker exec -it slurm-login squeue -o "%9i %9P %20j %8u %10T %10M %10l %5D %R"
+```
+
+Alternative (submit via SSH directly):
+```
+ssh -p 2222 root@localhost "sbatch --wrap 'hostname; sleep 60'"
+```
+
+Tear down the cluster when done:
+```
+_dev/bin/slurm-down.sh
+```
+
 ## Lint and Typecheck
 
 Recommended commands:

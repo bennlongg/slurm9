@@ -18,7 +18,6 @@ type tickMsg struct{}
 type jobsModel struct {
 	cluster config.Cluster
 	runner  *sshrunner.Runner
-	ctx     context.Context
 
 	table  table.Model
 	err    error

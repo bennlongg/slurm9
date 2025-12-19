@@ -23,11 +23,16 @@ type SSHConfig struct {
 	} `yaml:"commandPaths"`
 }
 
+type DockerConfig struct {
+	Container string `yaml:"container"`
+}
+
 type Cluster struct {
-	Name              string    `yaml:"name"`
-	Mode              string    `yaml:"mode"` // "ssh"
-	SSH               SSHConfig `yaml:"ssh"`
-	DataParserVersion string    `yaml:"dataParserVersion"`
+	Name              string       `yaml:"name"`
+	Mode              string       `yaml:"mode"` // "ssh" or "docker"
+	SSH               SSHConfig    `yaml:"ssh"`
+	Docker            DockerConfig `yaml:"docker"`
+	DataParserVersion string       `yaml:"dataParserVersion"`
 	Defaults          struct {
 		JobFilterUser string `yaml:"jobFilterUser"`
 		Refresh       struct {

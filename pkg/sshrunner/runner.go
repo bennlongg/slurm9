@@ -17,13 +17,24 @@ import (
 )
 
 type Runner struct {
-	cfg   config.Cluster
-	sshc  *ssh.Client
-	local bool
+	cfg             config.Cluster
+	sshc            *ssh.Client
+	local           bool
+	docker          bool
+	dockerContainer string
 }
 
 func New(cl config.Cluster) (*Runner, error) {
 	r := &Runner{cfg: cl}
+	if cl.Mode == "docker" {
+		r.docker = true
+		if cl.Docker.Container == "" {
+			r.dockerContainer = "slurmctld"
+		} else {
+			r.dockerContainer = cl.Docker.Container
+		}
+		return r, nil
+	}
 	if cl.Mode != "ssh" || cl.SSH.Host == "" {
 		// local mode: run commands on this host
 		r.local = true
@@ -48,10 +59,8 @@ func New(cl config.Cluster) (*Runner, error) {
 			return nil, err
 		}
 		auth = append(auth, ssh.PublicKeys(signer))
-	} else if os.Getenv("SSH_AUTH_SOCK") != "" {
-		// try agent
-		// for brevity, fall back to passwordless agent-less shells; advanced agent support can be added later
 	}
+	// NOTE: SSH agent support can be added here if needed.
 	if len(auth) == 0 {
 		// last resort: try none; expect host to allow agent/SSO
 		auth = append(auth, ssh.KeyboardInteractive(func(user, instruction string, questions []string, echos []bool) (answers []string, err error) {
@@ -80,6 +89,15 @@ func (r *Runner) Close() {
 }
 
 func (r *Runner) Run(ctx context.Context, cmd string, args ...string) (string, string, error) {
+	if r.docker {
+		all := append([]string{"exec", r.dockerContainer, cmd}, args...)
+		c := exec.CommandContext(ctx, "docker", all...)
+		var out, errb bytes.Buffer
+		c.Stdout = &out
+		c.Stderr = &errb
+		err := c.Run()
+		return out.String(), errb.String(), err
+	}
 	if r.local {
 		c := exec.CommandContext(ctx, cmd, args...)
 		var out, errb bytes.Buffer
@@ -93,7 +111,7 @@ func (r *Runner) Run(ctx context.Context, cmd string, args ...string) (string, s
 	if err != nil {
 		return "", "", err
 	}
-	defer sess.Close()
+	defer func() { _ = sess.Close() }()
 	var out, errb bytes.Buffer
 	sess.Stdout = &out
 	sess.Stderr = &errb
@@ -114,6 +132,23 @@ func (r *Runner) Run(ctx context.Context, cmd string, args ...string) (string, s
 }
 
 func (r *Runner) Stream(ctx context.Context, cmd string, args ...string) (io.ReadCloser, io.ReadCloser, func() error, error) {
+	if r.docker {
+		all := append([]string{"exec", r.dockerContainer, cmd}, args...)
+		c := exec.CommandContext(ctx, "docker", all...)
+		stdout, err := c.StdoutPipe()
+		if err != nil {
+			return nil, nil, nil, err
+		}
+		stderr, err := c.StderrPipe()
+		if err != nil {
+			return nil, nil, nil, err
+		}
+		if err := c.Start(); err != nil {
+			return nil, nil, nil, err
+		}
+		stop := func() error { return c.Process.Kill() }
+		return stdout, stderr, stop, nil
+	}
 	if r.local {
 		c := exec.CommandContext(ctx, cmd, args...)
 		stdout, err := c.StdoutPipe()

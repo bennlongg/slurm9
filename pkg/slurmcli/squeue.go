@@ -3,6 +3,7 @@ package slurmcli
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"strings"
 	"time"
 
@@ -28,7 +29,7 @@ type JobsResult struct {
 	Jobs []Job
 }
 
-// ListJobs queries squeue in JSON and maps a minimal set of fields.
+// ListJobs queries squeue in JSON when available and falls back to text parsing.
 func ListJobs(ctx context.Context, cl config.Cluster, r *sshrunner.Runner, userFilter string) (JobsResult, error) {
 	cmd := cl.SSH.CommandPaths.Squeue
 	args := []string{"--json"}
@@ -39,10 +40,21 @@ func ListJobs(ctx context.Context, cl config.Cluster, r *sshrunner.Runner, userF
 		args = append(args, "--user="+userFilter)
 	}
 	out, _, err := r.Run(ctx, cmd, args...)
-	if err != nil {
-		return JobsResult{}, err
+	if err == nil {
+		if res, jerr := parseSqueueJSON(out); jerr == nil {
+			return res, nil
+		}
 	}
-	return parseSqueueJSON(out)
+	// Fallback: try plain text squeue (no --json)
+	args = []string{}
+	if userFilter != "" {
+		args = append(args, "--user="+userFilter)
+	}
+	out, errb, err := r.Run(ctx, cmd, args...)
+	if err != nil {
+		return JobsResult{}, fmt.Errorf("squeue text: %v: %s", err, strings.TrimSpace(errb))
+	}
+	return parseSqueueText(out), nil
 }
 
 func parseSqueueJSON(s string) (JobsResult, error) {
@@ -152,3 +164,68 @@ func JobDetail(ctx context.Context, cl config.Cluster, r *sshrunner.Runner, jobI
 }
 
 func normDur(s string) string { return s }
+
+// parseSqueueText parses default squeue tabular output.
+func parseSqueueText(s string) JobsResult {
+	lines := strings.Split(s, "\n")
+	var rows []string
+	for _, ln := range lines {
+		ln = strings.TrimSpace(ln)
+		if ln == "" {
+			continue
+		}
+		if strings.HasPrefix(ln, "JOBID ") || strings.HasPrefix(ln, "JOBID") {
+			// header; skip
+			continue
+		}
+		// skip lines that are clearly not data
+		if strings.HasPrefix(ln, "PARTITION ") {
+			continue
+		}
+		rows = append(rows, ln)
+	}
+	var jobs []Job
+	for _, ln := range rows {
+		f := fieldsN(ln, 9)
+		if len(f) < 8 {
+			continue
+		}
+		j := Job{
+			ID:        f[0],
+			Partition: f[1],
+			Name:      f[2],
+			User:      f[3],
+			State:     f[4],
+			TimeUsed:  f[5],
+			Nodes:     atoi(f[6]),
+			Reason:    strings.Join(f[8:], " "),
+		}
+		// TimeLeft may not be available in default columns; leave empty
+		jobs = append(jobs, j)
+	}
+	return JobsResult{Jobs: jobs}
+}
+
+func fieldsN(s string, n int) []string {
+	f := strings.Fields(s)
+	if len(f) <= n {
+		return f
+	}
+	// keep first n-1 fields, rest joined as last field
+	res := make([]string, 0, n)
+	res = append(res, f[:n-1]...)
+	res = append(res, strings.Join(f[n-1:], " "))
+	return res
+}
+
+func atoi(s string) int {
+	var v int
+	for i := 0; i < len(s); i++ {
+		ch := s[i]
+		if ch < '0' || ch > '9' {
+			break
+		}
+		v = v*10 + int(ch-'0')
+	}
+	return v
+}

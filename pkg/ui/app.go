@@ -9,10 +9,6 @@ import (
 	"slurm-tui/pkg/sshrunner"
 )
 
-type appModel struct {
-	jobs *jobsModel
-}
-
 type App struct {
 	runner *sshrunner.Runner
 	cfg    *config.Config

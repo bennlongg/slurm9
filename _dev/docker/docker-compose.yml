@@ -1,0 +1,196 @@
+services:
+  mysql:
+    image: mariadb:12
+    hostname: mysql
+    container_name: slurm-mysql
+    environment:
+      MYSQL_RANDOM_ROOT_PASSWORD: "yes"
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-slurm_acct_db}
+      MYSQL_USER: ${MYSQL_USER:-slurm}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-password}
+    volumes:
+      - var_lib_mysql:/var/lib/mysql
+    networks:
+      - slurm-network
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
+  slurmdbd:
+    image: giovtorres/slurm-docker-cluster:latest
+    platform: linux/amd64
+    command: ["slurmdbd"]
+    container_name: slurmdbd
+    hostname: slurmdbd
+    environment:
+      MYSQL_USER: ${MYSQL_USER:-slurm}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-password}
+    volumes:
+      - etc_munge:/etc/munge
+      - var_log_slurm:/var/log/slurm
+    expose:
+      - "6819"
+    depends_on:
+      mysql:
+        condition: service_healthy
+    networks:
+      - slurm-network
+    healthcheck:
+      test: ["CMD-SHELL", "test -f /var/run/slurmdbd/slurmdbd.pid && kill -0 $(cat /var/run/slurmdbd/slurmdbd.pid)"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+  slurmctld:
+    image: giovtorres/slurm-docker-cluster:latest
+    platform: linux/amd64
+    command: ["slurmctld"]
+    container_name: slurmctld
+    hostname: slurmctld
+    user: root
+    working_dir: /data
+    volumes:
+      - etc_munge:/etc/munge:z
+      - ../slurm-docker-cluster/config/24.11/slurm.conf:/etc/slurm/slurm.conf:ro
+      - slurm_jobdir:/data:z
+      - var_log_slurm:/var/log/slurm:z
+      - var_spool_slurm:/var/spool/slurm
+      - var_run_slurmctld:/var/run/slurmctld
+    expose:
+      - "6817"
+    depends_on:
+      slurmdbd:
+        condition: service_healthy
+    networks:
+      - slurm-network
+    healthcheck:
+      test: ["CMD-SHELL", "scontrol ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  slurmrestd:
+    image: giovtorres/slurm-docker-cluster:latest
+    platform: linux/amd64
+    command: ["slurmrestd"]
+    container_name: slurmrestd
+    hostname: slurmrestd
+    privileged: true
+    volumes:
+      - etc_munge:/etc/munge
+      - ../slurm-docker-cluster/config/24.11/slurm.conf:/etc/slurm/slurm.conf:ro
+      - var_log_slurm:/var/log/slurm
+    ports:
+      - "6820:6820"
+    expose:
+      - "6820"
+    depends_on:
+      slurmctld:
+        condition: service_healthy
+    networks:
+      - slurm-network
+    healthcheck:
+      test: ["CMD-SHELL", "test -S /var/run/slurmrestd/slurmrestd.socket"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+  c1:
+    image: giovtorres/slurm-docker-cluster:latest
+    platform: linux/amd64
+    command: ["slurmd"]
+    container_name: c1
+    hostname: c1
+    working_dir: /data
+    privileged: true
+    volumes:
+      - etc_munge:/etc/munge
+      - ../slurm-docker-cluster/config/24.11/slurm.conf:/etc/slurm/slurm.conf:ro
+      - slurm_jobdir:/data
+      - var_log_slurm:/var/log/slurm
+    expose:
+      - "6818"
+    depends_on:
+      slurmctld:
+        condition: service_healthy
+    networks:
+      - slurm-network
+    healthcheck:
+      test: ["CMD-SHELL", "test -f /var/run/slurmd/slurmd.pid && kill -0 $(cat /var/run/slurmd/slurmd.pid)"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+  c2:
+    image: giovtorres/slurm-docker-cluster:latest
+    platform: linux/amd64
+    command: ["slurmd"]
+    container_name: c2
+    hostname: c2
+    working_dir: /data
+    privileged: true
+    volumes:
+      - etc_munge:/etc/munge
+      - ../slurm-docker-cluster/config/24.11/slurm.conf:/etc/slurm/slurm.conf:ro
+      - slurm_jobdir:/data
+      - var_log_slurm:/var/log/slurm
+    expose:
+      - "6818"
+    depends_on:
+      slurmctld:
+        condition: service_healthy
+    networks:
+      - slurm-network
+    healthcheck:
+      test: ["CMD-SHELL", "test -f /var/run/slurmd/slurmd.pid && kill -0 $(cat /var/run/slurmd/slurmd.pid)"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+  login:
+    build:
+      context: ./login
+    image: slurm-login:latest
+    platform: linux/amd64
+    container_name: slurm-login
+    hostname: login
+    privileged: true
+    volumes:
+      - etc_munge:/etc/munge
+      - ../slurm-docker-cluster/config/24.11/slurm.conf:/etc/slurm/slurm.conf:ro
+      - var_log_slurm:/var/log/slurm
+      - slurm_jobdir:/data
+    ports:
+      - "2222:22"
+    depends_on:
+      slurmctld:
+        condition: service_healthy
+    networks:
+      - slurm-network
+    healthcheck:
+      test: ["CMD-SHELL", "ss -lnt | grep -q ':22 '"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+volumes:
+  etc_munge:
+  etc_slurm:
+  slurm_jobdir:
+  var_lib_mysql:
+  var_log_slurm:
+  var_spool_slurm:
+  var_run_slurmctld:
+
+networks:
+  slurm-network:
+    driver: bridge
